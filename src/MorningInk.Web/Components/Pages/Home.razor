@@ -24,7 +24,7 @@
     var notes = Notes(view).ToList();
 
     @* What is missing comes first, but only when something is: a page that works stays quiet. *@
-    @if (notes.Count > 0)
+    @if (notes.Count > 0 || view.AilingSources.Count > 0)
     {
         <section class="alert alert-warn" aria-labelledby="notes-heading">
             <h2 id="notes-heading" class="alert-title">@T["Dash_Notes"]</h2>
@@ -32,6 +32,14 @@
                 @foreach (var (text, href) in notes)
                 {
                     <li>@if (href is null) { @text } else { <a href="@href">@text</a> }</li>
+                }
+                @if (view.AilingSources.Count > 0)
+                {
+                    @* Seen is enough for now; it comes back if the sources stay broken as long again. *@
+                    <li>
+                        <a href="/sources">@T["Dash_AilingSources", string.Join(", ", view.AilingSources)]</a>
+                        <button type="button" class="link-button" @onclick="DismissAilingAsync">@T["Dash_AilingSeen"]</button>
+                    </li>
                 }
             </ul>
         </section>
@@ -200,11 +208,6 @@
         {
             yield return IsAdmin ? (T["Dash_NeedMailAdmin"], "/settings") : (T["Dash_NeedMail"], null);
         }
-
-        if (view.AilingSources.Count > 0)
-        {
-            yield return (T["Dash_AilingSources", string.Join(", ", view.AilingSources)], "/sources");
-        }
     }
 
     // "„Morning Ink“ · No. 14 · 3 sections · to name_abc@kindle.com": facts in a line, not a sentence to read.
@@ -231,6 +234,12 @@
         {
             await FollowAsync(since);
         }
+    }
+
+    private async Task DismissAilingAsync()
+    {
+        await UseAsync<Newsroom>(newsroom => newsroom.DismissAilingAsync(UserId, Closed));
+        await ReloadAsync();
     }
 
     // A running build stops in a moment and the follow loop shows it; one left behind is cancelled at once.

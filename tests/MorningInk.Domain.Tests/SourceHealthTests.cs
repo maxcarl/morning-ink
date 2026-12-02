@@ -44,5 +44,32 @@ public sealed class SourceHealthTests
         Assert.Equal(new SourceHealth.Fine(), source.Health(Monday.AddDays(8)));
     }
 
+    [Fact]
+    public void A_dismissed_warning_comes_back_after_the_same_span()
+    {
+        var source = Feed();
+        source.RecordFailure(Monday, "down", null, []);
+        Assert.True(source.NeedsAttention(Monday.AddDays(2)));
+
+        source.DismissWarning(Monday.AddDays(2));
+
+        Assert.False(source.NeedsAttention(Monday.AddDays(3)));
+        Assert.True(source.NeedsAttention(Monday.AddDays(4)));
+        Assert.Equal(new SourceHealth.Failing(Monday, Warning: true), source.Health(Monday.AddDays(3))); // the sources page still says it
+    }
+
+    [Fact]
+    public void A_new_failure_after_a_dismissal_warns_after_the_usual_span()
+    {
+        var source = Feed();
+        source.RecordFailure(Monday, "down", null, []);
+        source.DismissWarning(Monday.AddDays(2));
+        source.RecordSuccess(Monday.AddDays(3), articles: 1);
+
+        source.RecordFailure(Monday.AddDays(10), "down", null, []);
+
+        Assert.True(source.NeedsAttention(Monday.AddDays(12)));
+    }
+
     private static Source Feed() => new() { UserId = Guid.NewGuid(), Name = "heise", Url = "https://heise.de/rss" };
 }

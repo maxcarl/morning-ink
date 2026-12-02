@@ -140,6 +140,25 @@ public class Source
         LastProblemArguments = [.. arguments];
     }
 
+    /// <summary>When the user last dismissed the overview's warning about this source; null if never.</summary>
+    public DateTimeOffset? WarningSeenAt { get; private set; }
+
+    /// <summary>Hides the overview's warning for now; it comes back after the same span, see <see cref="NeedsAttention"/>.</summary>
+    public void DismissWarning(DateTimeOffset at) => WarningSeenAt = at;
+
+    /// <summary>
+    /// Whether the overview should warn about the source: like <see cref="Health"/>, but counted from a dismissal when that
+    /// came later. A new problem after a dismissal starts later than it, so it needs no reset.
+    /// </summary>
+    public bool NeedsAttention(DateTimeOffset now) => (FailingSince, EmptySince) switch
+    {
+        ({ } since, _) => now - Latest(since) >= FailingWarning,
+        (_, { } since) => now - Latest(since) >= EmptyWarning,
+        _ => false,
+    };
+
+    private DateTimeOffset Latest(DateTimeOffset since) => WarningSeenAt is { } seen && seen > since ? seen : since;
+
     public SourceHealth Health(DateTimeOffset now) => (FailingSince, EmptySince) switch
     {
         ({ } since, _) => new SourceHealth.Failing(since, now - since >= FailingWarning),

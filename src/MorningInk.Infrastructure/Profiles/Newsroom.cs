@@ -23,7 +23,7 @@ public sealed record Edition(Profile Profile, DateTimeOffset NextIssue, int Next
 /// <param name="Editions">The user's profiles, the one with the next issue first.</param>
 /// <param name="Issues">The latest issues of all of them, newest first, with their delivery attempts and entries.</param>
 /// <param name="MailServerSet">Whether a mail server is configured; without one nothing can be delivered.</param>
-/// <param name="AilingSources">Names of the user's sources failing or empty for days, see <see cref="SourceHealth"/>.</param>
+/// <param name="AilingSources">Names of the user's sources failing or empty for days, see <see cref="Source.NeedsAttention"/>.</param>
 public sealed record NewsroomView(IReadOnlyList<Edition> Editions, IReadOnlyList<Issue> Issues, bool MailServerSet, IReadOnlyList<string> AilingSources);
 
 /// <summary>The dashboard's data and its actions, "send now" and cancelling an issue being built.</summary>
@@ -69,7 +69,7 @@ public sealed class Newsroom(
             .Where(s => s.UserId == userId && (s.FailingSince != null || s.EmptySince != null))
             .ToListAsync(cancellationToken);
         var ailing = troubled
-            .Where(s => s.Health(now) is SourceHealth.Failing { Warning: true } or SourceHealth.Empty { Warning: true })
+            .Where(s => s.NeedsAttention(now))
             .Select(s => s.Name)
             .Order(StringComparer.CurrentCulture)
             .ToList();
@@ -100,6 +100,21 @@ public sealed class Newsroom(
         var scheduler = await schedulers.GetScheduler(cancellationToken);
         await issues.SendNowAsync(scheduler, ProfileSchedule.Of(profile), cancellationToken);
         return true;
+    }
+
+    /// <summary>Hides the warning about the user's ailing sources until they have been ailing that long again.</summary>
+    public async Task DismissAilingAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var troubled = await db.Sources
+            .Where(s => s.UserId == userId && (s.FailingSince != null || s.EmptySince != null))
+            .ToListAsync(cancellationToken);
+        foreach (var source in troubled.Where(s => s.NeedsAttention(now)))
+        {
+            source.DismissWarning(now);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>Cancels the issue the user's profile is building, see <see cref="IssuePublisher.CancelAsync"/>.</summary>

@@ -154,6 +154,25 @@ public sealed class HomePageTests : IDisposable
     }
 
     [Fact]
+    public async Task Ailing_sources_marked_as_seen_leave_the_overview()
+    {
+        using var pages = await Pages.AsAdminAsync(_app);
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MorningInkDbContext>();
+            var broken = new Source { UserId = await UserIdAsync(scope), Name = "heise", Url = "https://heise.de/rss" };
+            broken.RecordFailure(DateTimeOffset.UtcNow.AddDays(-3), "heise.de could not be reached.", "Unreachable", ["heise.de"]);
+            db.Sources.Add(broken);
+            await db.SaveChangesAsync();
+        }
+
+        var home = pages.Open<Home>("Not working for days: heise.");
+        Pages.Button(home, "Seen").Click();
+
+        home.WaitForAssertion(() => Assert.DoesNotContain("Not working for days", home.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Issue_left_building_by_a_restart_is_cancelled_from_the_overview()
     {
         using var pages = await Pages.AsAdminAsync(_app);
